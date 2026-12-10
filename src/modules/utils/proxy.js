@@ -41,6 +41,28 @@ function getHostname(url) {
     }
 }
 
+/**
+ * 代理绕行：回环地址（localhost/127.0.0.0/8/::1）以及 NO_PROXY/no_proxy
+ * 列出的主机一律直连。环境变量兜底代理若不绕行，本机/内网地址会被
+ * 发往出口代理而无法到达（音质探测的本地测试服务因此超时、误判为可用）。
+ */
+export function shouldBypassProxy(url) {
+    const host = getHostname(url)
+    if (!host) return false
+    if (host === 'localhost' || host === '::1') return true
+    const ipType = net.isIP(host)
+    if (ipType === 4 && Number(host.split('.')[0]) === 127) return true
+    if (ipType === 6 && (host === '::1' || host.startsWith('::ffff:127.'))) return true
+    const noProxy = (process.env.NO_PROXY || process.env.no_proxy || '')
+        .split(/[,\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean)
+    for (const entry of noProxy) {
+        if (entry === '*') return true
+        const pattern = entry.startsWith('.') ? entry.slice(1) : entry
+        if (host === pattern || host.endsWith(`.${pattern}`)) return true
+    }
+    return false
+}
+
 export function isNetworkFailureError(err) {
     if (!err) return false
     const code = String(err.code || '')
@@ -87,6 +109,9 @@ export function isHostMarkedProxy(url, category) {
 }
 
 export async function resolveSmartProxyAgent(url, category) {
+    if (shouldBypassProxy(url)) {
+        return { agent: undefined, mode: 'direct', address: '' }
+    }
     const address = resolveProxyAddress(category) || process.env.HTTPS_PROXY || process.env.https_proxy || ''
     if (!address) {
         return { agent: undefined, mode: 'direct', address: '' }
@@ -183,6 +208,7 @@ async function buildAgent(url, address) {
  * @param {'music'|'customSource'|'app'} category
  */
 export async function getProxyAgent(url, category) {
+    if (shouldBypassProxy(url)) return undefined
     const address = resolveProxyAddress(category)
     if (address) return buildAgent(url, address)
 

@@ -1,13 +1,41 @@
-import { describe, it } from 'node:test';
+import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    DEFAULT_CONVERT_ORDER,
-    isPlayableSource,
-    normalizeConvertOrder,
-    normalizePlayableSong,
-    convertSongToPlayable,
-} from '../src/server/discover/songConverter';
-import { normalizeSourceList } from '../src/server/discover/discoverService';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// discoverService 的导入链（qishuiClient -> syncDownloadTask -> @/user/data）
+// 在模块加载时就要读 global.lx.dataPath / userPath，与生产启动顺序一致：
+// 先备好 global.lx，再动态导入被测模块（静态 import 会在文件体执行前加载）。
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lx-discover-test-'));
+const dataPath = path.join(tmpRoot, 'data');
+const userPath = path.join(tmpRoot, 'users');
+fs.mkdirSync(dataPath, { recursive: true });
+fs.mkdirSync(userPath, { recursive: true });
+fs.writeFileSync(path.join(dataPath, 'serverInfo.json'), JSON.stringify({ serverId: 'test', version: 2 }));
+;(globalThis as any).lx = {
+    dataPath,
+    userPath,
+    config: { users: [], maxSnapshotNum: 5, 'list.addMusicLocationType': 'top' },
+};
+
+let DEFAULT_CONVERT_ORDER: any;
+let isPlayableSource: any;
+let normalizeConvertOrder: any;
+let normalizePlayableSong: any;
+let convertSongToPlayable: any;
+let normalizeSourceList: any;
+
+before(async () => {
+    const songConverter = await import('../src/server/discover/songConverter');
+    DEFAULT_CONVERT_ORDER = songConverter.DEFAULT_CONVERT_ORDER;
+    isPlayableSource = songConverter.isPlayableSource;
+    normalizeConvertOrder = songConverter.normalizeConvertOrder;
+    normalizePlayableSong = songConverter.normalizePlayableSong;
+    convertSongToPlayable = songConverter.convertSongToPlayable;
+    const discoverService = await import('../src/server/discover/discoverService');
+    normalizeSourceList = discoverService.normalizeSourceList;
+});
 
 describe('discover songConverter', () => {
     it('normalizeConvertOrder preserves valid order and fills missing defaults', () => {
