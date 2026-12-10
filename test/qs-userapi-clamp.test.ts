@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeQualityForSource } from '../src/server/sources/userApi'
 
-test('qs 音质钳制: 默认上限 320k（hires/flac 均降为 320k，上游 flac 资源加密/VIP 不可播）', () => {
-  assert.equal(normalizeQualityForSource('qs', 'hires'), '320k')
-  assert.equal(normalizeQualityForSource('qs', 'flac'), '320k')
+test('qs 音质钳制: 默认上限 flac（上游 flac 已修复可播，默认无损；如遇加密/VIP 资源可在后台降回 320k）', () => {
+  assert.equal(normalizeQualityForSource('qs', 'hires'), 'flac')
+  assert.equal(normalizeQualityForSource('qs', 'flac'), 'flac')
 })
 
 test('qs 音质钳制: 上限以内原样透传', () => {
@@ -23,7 +23,8 @@ test('qs 音质钳制: 上限可通过配置调整为 flac（上游修复后后�
   assert.equal(normalizeQualityForSource('qs', '320k', 'flac'), '320k')
 })
 
-test('qs 音质钳制: 非法配置回退 320k', () => {
-  assert.equal(normalizeQualityForSource('qs', 'flac', 'bogus'), '320k')
-  assert.equal(normalizeQualityForSource('qs', 'flac', ''), '320k')
+test('qs 音质钳制: 非法配置回退 flac', () => {
+  assert.equal(normalizeQualityForSource('qs', 'flac', 'bogus'), 'flac')
+  assert.equal(normalizeQualityForSource('qs', 'flac', ''), 'flac')
+  assert.equal(normalizeQualityForSource('qs', 'hires', 'bogus'), 'flac')
 })
